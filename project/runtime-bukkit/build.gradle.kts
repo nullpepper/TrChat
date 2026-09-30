@@ -13,7 +13,7 @@ dependencies {
     // 可用 -PpurpurApiJar=<path> 覆盖。
     compileOnly(files(
         (findProperty("purpurApiJar") as String?)
-            ?: "/home/pepper/projects/purpur-nested-plugins/purpur-api/build/libs/purpur-api-26.2.local-SNAPSHOT.jar"
+            ?: "/home/pepper/projects/core/pepper/purpur-api/build/libs/purpur-api-26.2.local-SNAPSHOT.jar"
     ))
 
     compileOnly("me.clip:placeholderapi:2.12.2") { isTransitive = false }
