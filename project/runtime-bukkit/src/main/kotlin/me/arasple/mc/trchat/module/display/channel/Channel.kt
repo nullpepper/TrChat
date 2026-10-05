@@ -1,9 +1,11 @@
 package me.arasple.mc.trchat.module.display.channel
 
 import me.arasple.mc.trchat.TrChat
+import me.arasple.mc.trchat.api.TrChatChannelHook
 import me.arasple.mc.trchat.api.event.TrChatEvent
 import me.arasple.mc.trchat.api.event.TrChatSendEvent
 import me.arasple.mc.trchat.api.impl.BukkitProxyManager
+import me.arasple.mc.trchat.module.adventure.toAdventure
 import me.arasple.mc.trchat.module.conf.file.Settings
 import me.arasple.mc.trchat.module.display.channel.obj.*
 import me.arasple.mc.trchat.module.display.format.Format
@@ -27,6 +29,7 @@ import taboolib.module.chat.Components
 import taboolib.module.lang.sendLang
 import taboolib.platform.util.onlinePlayers
 import taboolib.platform.util.sendLang
+import java.util.UUID
 
 /**
  * @author ItsFlicker
@@ -124,11 +127,18 @@ open class Channel(
                 component,
                 settings.listenPermission,
                 settings.doubleTransfer,
-                settings.ports
+                settings.ports,
+                channelId = id
             )
+            // 控制台发出的频道消息：无具体玩家，player 传 null
+            notifyChannelHook(id, null, nilUUID, component)
         } else {
             listeners.forEach { getProxyPlayer(it)?.sendComponent(null, component) }
             sender.sendComponent(null, component)
+            // 本地分支同样通知：hook 的语义是「该频道发布了一条消息」，与传输方式无关。
+            // 若只在代理分支通知，一旦把某频道的 Proxy 关掉（或代理断开且未开 Force-Proxy），
+            // 监听方会静默失效——静默失败比显式错误更难发现。
+            notifyChannelHook(id, null, nilUUID, component)
         }
         return ChannelExecuteResult.success(component)
     }
@@ -205,8 +215,10 @@ open class Channel(
                     settings.doubleTransfer,
                     settings.ports,
                     senderName = player.name,
-                    mentioned = mentioned.joinToString(",")
+                    mentioned = mentioned.joinToString(","),
+                    channelId = id
                 )
+                notifyChannelHook(id, player, player.uniqueId, component)
                 return ChannelExecuteResult.success(component)
             }
         }
@@ -245,6 +257,9 @@ open class Channel(
                 }
             }
         }
+        // 本地分支同样通知（理由同 CommandSender 重载）。代理分支在上面已经 return，
+        // 因此同一条消息只会触发一次 hook。
+        notifyChannelHook(id, player, player.uniqueId, component)
         if (toConsole) {
             console().sendComponent(player, component)
         }
@@ -345,6 +360,20 @@ open class Channel(
         }
         player.updateCooldown(CooldownType.CHAT, Settings.chatCooldown.get())
         return true
+    }
+
+    /**
+     * 通知 [TrChatChannelHook] 监听器「该频道刚发出了一条消息」。
+     *
+     * 纯旁路：无监听器时零开销；组件转换失败或监听器抛异常都不会回到这里，
+     * 广播行为与结果与无监听器时完全一致。回调线程＝本方法的调用线程（玩家聊天时为异步聊天线程）。
+     */
+    private fun notifyChannelHook(channelId: String, player: Player?, uuid: UUID, component: ComponentText) {
+        if (TrChatChannelHook.listenerCount() == 0) {
+            return
+        }
+        val hookComponent = runCatching { component.toAdventure() }.getOrNull() ?: return
+        TrChatChannelHook.dispatch(channelId, player, uuid, hookComponent)
     }
 
     open fun unregister() {

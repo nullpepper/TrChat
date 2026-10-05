@@ -161,6 +161,13 @@ object BukkitProxyManager : ClientMessageManager {
         }
     }
 
+    /**
+     * 广播一条频道消息到代理。
+     *
+     * [channelId] 为**尾参数**（index 9），只允许追加、不允许插入中间：后端 [BukkitProxyProcessor]
+     * 与 Bungee 端 ListenerBungeeTransfer 都按 `data[0..8]` 读取且用 `getOrElse` 兜底，
+     * 因此追加后两端零改动即兼容；`/broadcast` 类管理命令不传此参数（空串），于读取端等价于「非频道消息」。
+     */
     fun sendBroadcastRaw(
         recipient: Any?,
         uuid: UUID,
@@ -170,7 +177,8 @@ object BukkitProxyManager : ClientMessageManager {
         ports: List<Int> = emptyList(),
         fallback: String = component.toLegacyText(),
         senderName: String = "",
-        mentioned: String = ""
+        mentioned: String = "",
+        channelId: String = ""
     ) {
         sendMessage(recipient, arrayOf(
             "BroadcastRaw",
@@ -181,7 +189,8 @@ object BukkitProxyManager : ClientMessageManager {
             ports.joinToString(";"),
             fallback,
             senderName,
-            mentioned)
+            mentioned,
+            channelId)
         )
     }
 

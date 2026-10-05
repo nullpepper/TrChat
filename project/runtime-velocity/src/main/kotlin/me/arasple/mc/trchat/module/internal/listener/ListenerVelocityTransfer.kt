@@ -5,6 +5,7 @@ import com.velocitypowered.api.event.connection.PluginMessageEvent
 import com.velocitypowered.api.event.connection.PostLoginEvent
 import com.velocitypowered.api.event.player.ServerPostConnectEvent
 import com.velocitypowered.api.proxy.ServerConnection
+import me.arasple.mc.trchat.api.event.TrChatProxyBroadcastEvent
 import me.arasple.mc.trchat.api.impl.VelocityProxyManager
 import me.arasple.mc.trchat.module.internal.TrChatVelocity.plugin
 import me.arasple.mc.trchat.util.print
@@ -86,9 +87,26 @@ object ListenerVelocityTransfer {
                 val fallback = data.getOrElse(6) { "" }
                 val senderName = data.getOrElse(7) { "" }
                 val mentioned = data.getOrElse(8) { "" }.takeIf { it.isNotEmpty() }?.split(",")?.toSet() ?: emptySet()
+                // 尾字段（index 9）：频道 ID。旧后端不发此字段时 getOrElse 兜底为空串，
+                // 与「非频道来源」语义一致，读取端零改动兼容。
+                val channelId = data.getOrElse(9) { "" }
                 val message = kotlin.runCatching { GsonComponentSerializer.gson().deserialize(raw) }
                     .getOrElse { LegacyComponentSerializer.legacySection().deserialize(fallback) }
                 plugin.server.consoleCommandSource.sendMessage(message)
+
+                // 旁路事件：供「监听搬到代理」预留的公开事件。
+                // 事件本身是新增的，触发失败（含监听器抛异常）绝不允许影响下面的中继/广播逻辑。
+                kotlin.runCatching {
+                    plugin.server.eventManager.fire(TrChatProxyBroadcastEvent(
+                        channelId,
+                        kotlin.runCatching { uuid.toUUID() }.getOrNull(),
+                        message,
+                        perm,
+                        senderName
+                    ))
+                }.onFailure {
+                    warning("Error occurred while firing TrChatProxyBroadcastEvent: $it")
+                }
 
                 if (doubleTransfer) {
                     VelocityProxyManager.sendMessageToAll(*data) {
