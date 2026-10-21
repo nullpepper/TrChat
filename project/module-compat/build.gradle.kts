@@ -9,10 +9,12 @@ dependencies {
 
     compileOnly("com.willfp:eco:6.35.1") { isTransitive = false }
 
+//    compileOnly("dev.lone:api-itemsadder:4.0.10") { isTransitive = false }
 //    compileOnly("io.th0rgal:oraxen:1.170.0") { isTransitive = false }
 //    compileOnly("com.nexomc:nexo:0.7.0")
     compileOnly("xyz.xenondevs.nova:nova-api:0.12.13") { isTransitive = false }
 
+    compileOnly(fileTree(projectDir.resolve("libs")))
 }
 
 taboolib { subproject = true }
