@@ -3,10 +3,6 @@ name: Sync with upstream
 # 上游（父仓库）发布 release / 打 tag / 推提交时，GitHub 不会给 fork 发任何事件，
 # 所以「上游一发 release 就同步」只能靠这里定时轮询上游来判断。
 #
-# 与 UserPrefix 那套的区别：这里不靠「有没有新 release」判断。
-# TrChat 的上游存在「release 比代码旧」的情况（最新 release 是 v2.5.2，但 v2 分支已经是 2.5.3），
-# 所以真正的信号是「默认分支是否落后上游默认分支」，release 只用来快速短路。
-#
 # 同步策略：优先用 GitHub 服务端的 merge-upstream 接口（网页「Sync fork」按钮背后的接口）。
 # 必须在服务端做——GITHUB_TOKEN 没有 workflows 权限，本地推送一旦涉及
 # .github/workflows/ 下的改动就会被拒。
@@ -179,14 +175,34 @@ jobs:
 
           # 用 GitHub 服务端的 merge-upstream 接口同步（网页「Sync fork」按钮背后的接口）。
           # 该接口对非默认分支同样有效（实测返回 fast-forward）。
-          out=$(gh api -X POST "repos/$FORK/merge-upstream" -f branch="$TARGET" 2>&1) || {
+          if out=$(gh api -X POST "repos/$FORK/merge-upstream" -f branch="$TARGET" 2>&1); then
+            echo "服务端同步结果: $out"
+            echo "mode=api-merge" >> "$GITHUB_OUTPUT"
+          elif printf '%s' "$out" | grep -q 'without .workflows. permission'; then
+            # GITHUB_TOKEN 没有 workflows 权限，上游一旦改到 .github/workflows/ 就会被 422 拒绝。
+            # 退回到本地合并，并把 .github/workflows 保持成本 fork 的版本（不采纳上游 workflow 改动），
+            # 这样 push 的 diff 不涉及 workflow 文件，GITHUB_TOKEN 就能推。
+            echo "::warning::服务端接口因 workflow 权限被拒，改用本地合并（保留本 fork 的 .github/workflows）"
+            merge_rc=0
+            git merge --no-commit --no-ff "upstream/$TARGET" || merge_rc=$?
+            git reset -q HEAD -- .github/workflows 2>/dev/null || true
+            git checkout HEAD -- .github/workflows 2>/dev/null || true
+            git clean -fdq .github/workflows 2>/dev/null || true
+            if [ "$merge_rc" -ne 0 ] && git ls-files -u | grep -v '\.github/workflows/' | grep -q .; then
+              echo "::error::存在非 workflow 文件的合并冲突，需要手动处理："
+              git diff --name-only --diff-filter=U
+              exit 1
+            fi
+            git add -A
+            git commit -m "merge: 同步上游 $TARGET（保留本地 workflow 配置）"
+            git push origin "HEAD:$TARGET"
+            echo "mode=local-merge" >> "$GITHUB_OUTPUT"
+          else
             echo "::error::merge-upstream 失败（常见原因：上游与本地改动冲突）。"
             echo "$out"
             echo "::error::处理办法：把你自己的改动挪到别的分支，或手动解决冲突后再重跑。"
             exit 1
-          }
-          echo "服务端同步结果: $out"
-          echo "mode=api-merge" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: 同步 tags（可选）
         if: steps.decide.outputs.go == 'true' && inputs.sync_tags != false
