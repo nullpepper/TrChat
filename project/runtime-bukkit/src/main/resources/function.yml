@@ -58,6 +58,18 @@ General:
       - '[enderchest]'
     Actions: [ ]
 Custom:
+  # 图片直链 -> 游戏内高清地图墙（优先级高于 shareUrl，否则会被当成普通网站链接）
+  imagePreview:
+    priority: 50
+    pattern: 'https?://[^\s]+?\.(?:png|jpe?g|gif|webp)(?:\?[^\s]*)?'
+    display:
+      text: '&b&l[图片]'
+      hover:
+        - ''
+        - '&b点击在游戏内高清查看'
+        - '&8{0}'
+        - ''
+      command: '/imagepreviewer previewhd {0}'
   # 示例 —— 网站分享
   shareUrl:
     pattern: '(https?|ftp):\/\/([a-zA-Z0-9.-]+(:[0-9]+)?)(\/[^?#\s]*)?(\?[^#\s]*)?(#\S*)?'
