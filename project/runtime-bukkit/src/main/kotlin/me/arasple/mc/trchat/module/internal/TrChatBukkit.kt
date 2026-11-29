@@ -15,7 +15,6 @@ import me.arasple.mc.trchat.module.internal.hook.HookPlugin
 import me.arasple.mc.trchat.util.YamlUpdater
 import me.arasple.mc.trchat.util.hasClass
 import org.bukkit.Bukkit
-import org.purpurmc.purpur.Pepper
 import taboolib.common.LifeCycle
 import taboolib.common.platform.*
 import taboolib.common.platform.function.console
@@ -29,20 +28,6 @@ import taboolib.platform.Folia
 
 @PlatformSide(Platform.BUKKIT)
 object TrChatBukkit : Plugin() {
-
-    // TabooLib 的 Language 默认把语言文件读写到 "plugins/{0}/lang/{1}"，即插件名硬编码在
-    // plugins/ 下。Pepper 核心把插件数据文件夹放在 plugins-data/（数据根，可被
-    // --plugins-data 改到别处），所以默认路径读不到我们自己的翻译文件。
-    //
-    // 必须放在静态初始化块：TabooLib 的 i18n 模块在 INIT 阶段就完成读写，早于 onLoad()，
-    // 那时既没有插件实例（getDataFolder() 返回 null）也没有 TabooLib 服务（pluginId 会抛异常），
-    // 因此只能问核心要数据根。Pepper.getPluginsDataFolder() 是静态入口，不依赖插件实例，
-    // 在这里可用；它内部向服务端查询，所以 --plugins-data 改了也跟着变，不要自己推算路径。
-    // {1} 仍由 TabooLib 替换为语言代码。
-    init {
-        Language.releasePath =
-            "${Pepper.getPluginsDataFolder()}/TrChat/lang/{1}"
-    }
 
     var isPaperEnv = false
         private set
